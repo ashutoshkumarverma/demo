@@ -1,0 +1,6 @@
+{
+  "name": "MAS Q TRADING - Used Mobile Purchase Management System",
+  "description": "Internal business management and digital documentation system for purchasing used mobile phones, managing seller KYC, IMEI tracking, receipts, delivery challans, and reports.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

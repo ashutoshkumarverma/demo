@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicitly authorized admin operator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Employee or Admin account profile with RBAC role and approval status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "SUPERVISOR", "EMPLOYEE", "AUDITOR"] },
+        "status": { "type": "string", "enum": ["PENDING_APPROVAL", "ACTIVE", "SUSPENDED", "DEACTIVATED"] },
+        "branchName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "maxPurchaseLimit": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "employeeCode", "fullName", "email", "phone", "role", "status", "branchName", "maxPurchaseLimit", "createdAt", "updatedAt"]
+    },
+    "Seller": {
+      "title": "Seller",
+      "description": "Registered walk-in individual, dealer, or business seller.",
+      "type": "object",
+      "properties": {
+        "sellerCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "sellerType": { "type": "string", "enum": ["INDIVIDUAL", "DEALER", "BUSINESS"] },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "primaryPhone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "status": { "type": "string", "enum": ["ACTIVE", "BLOCKED", "ARCHIVED"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerCode", "sellerType", "fullName", "primaryPhone", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SellerVerification": {
+      "title": "SellerVerification",
+      "description": "Privacy-safe KYC verification reference with masked last-4 identifier only (no plaintext Aadhaar).",
+      "type": "object",
+      "properties": {
+        "verificationRef": { "type": "string", "minLength": 3, "maxLength": 48 },
+        "documentType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "verificationProvider": { "type": "string", "enum": ["DIGILOCKER", "APPROVED_KYC_PARTNER", "MANUAL_REDACTED_ID"] },
+        "maskedIdentifier": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["UNVERIFIED", "PENDING_REVIEW", "VERIFIED", "REJECTED", "EXPIRED"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verificationRef", "documentType", "verificationProvider", "maskedIdentifier", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Brand": {
+      "title": "Brand",
+      "description": "Mobile phone manufacturer master record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "isActive", "createdAt", "updatedAt"]
+    },
+    "DeviceModel": {
+      "title": "DeviceModel",
+      "description": "Phone model and storage variant under a brand.",
+      "type": "object",
+      "properties": {
+        "brandId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "storageSpec": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandId", "name", "storageSpec", "isActive", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Multi-device purchase transaction header.",
+      "type": "object",
+      "properties": {
+        "transactionNumber": { "type": "string", "minLength": 6, "maxLength": 48 },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["DRAFT", "PENDING_APPROVAL", "COMPLETED", "REJECTED", "VOIDED"] },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "CHEQUE", "CREDIT_ADJUSTMENT"] },
+        "currencyCode": { "type": "string", "minLength": 3, "maxLength": 8 },
+        "totalAmount": { "type": "number" },
+        "termsVersionCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transactionNumber", "sellerId", "createdByUid", "status", "paymentMethod", "currencyCode", "totalAmount", "termsVersionCode", "createdAt", "updatedAt"]
+    },
+    "PurchaseItem": {
+      "title": "PurchaseItem",
+      "description": "Individual purchased device and IMEI record belonging to a parent purchase.",
+      "type": "object",
+      "properties": {
+        "purchaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceCode": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "modelName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "imeiPrimary": { "type": "string", "minLength": 15, "maxLength": 15, "pattern": "^[0-9]{15}$" },
+        "conditionGrade": { "type": "string", "enum": ["GRADE_A_MINT", "GRADE_B_GOOD", "GRADE_C_FAIR", "GRADE_D_DAMAGED"] },
+        "agreedUnitPrice": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["purchaseId", "deviceCode", "brandName", "modelName", "imeiPrimary", "conditionGrade", "agreedUnitPrice", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DeliveryChallan": {
+      "title": "DeliveryChallan",
+      "description": "Dispatch and handover challan tracking movement of purchased devices.",
+      "type": "object",
+      "properties": {
+        "challanNumber": { "type": "string", "minLength": 6, "maxLength": 48 },
+        "purpose": { "type": "string", "enum": ["DEALER_PICKUP", "BRANCH_TRANSFER", "WAREHOUSE_INWARD", "REPAIR_TRANSIT"] },
+        "status": { "type": "string", "enum": ["DRAFT", "DISPATCHED", "RECEIVED", "CANCELLED"] },
+        "fromLocation": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "toLocation": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["challanNumber", "purpose", "status", "fromLocation", "toLocation", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CompanySetting": {
+      "title": "CompanySetting",
+      "description": "Centralized company letterhead and application policy setting.",
+      "type": "object",
+      "properties": {
+        "settingKey": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "valueText": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingKey", "category", "valueText", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User-scoped operational notification.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "title", "message", "isRead", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable compliance and security audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "entityType", "entityId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin registry used for RBAC verification."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Employee and Admin profiles with PII isolation."
+    },
+    "/sellers/{sellerId}": {
+      "schema": { "$ref": "#/entities/Seller" },
+      "description": "Registered seller records scoped to active buyers and admins."
+    },
+    "/sellers/{sellerId}/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/SellerVerification" },
+      "description": "Privacy-safe seller KYC verification records."
+    },
+    "/brands/{brandId}": {
+      "schema": { "$ref": "#/entities/Brand" },
+      "description": "Mobile phone brands catalog."
+    },
+    "/brands/{brandId}/models/{modelId}": {
+      "schema": { "$ref": "#/entities/DeviceModel" },
+      "description": "Mobile phone models under each brand."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Multi-device purchase transactions."
+    },
+    "/purchases/{purchaseId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/PurchaseItem" },
+      "description": "Individual devices belonging to a purchase transaction."
+    },
+    "/delivery_challans/{challanId}": {
+      "schema": { "$ref": "#/entities/DeliveryChallan" },
+      "description": "Delivery challans for device transit and bulk pickups."
+    },
+    "/company_settings/{settingKey}": {
+      "schema": { "$ref": "#/entities/CompanySetting" },
+      "description": "Company letterhead, T&C, and procurement policy settings."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Recipient-scoped operational notifications."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only audit trail."
+    }
+  }
+}

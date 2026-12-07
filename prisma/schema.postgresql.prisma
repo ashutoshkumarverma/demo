@@ -1,0 +1,948 @@
+// MAS Q TRADING — Production PostgreSQL Prisma Schema
+// Mirrors prisma/schema.prisma with explicit PostgreSQL @db.Decimal(14,2) and @db.Timestamptz(3)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum PartyType {
+  INDIVIDUAL
+  DEALER
+  BUSINESS
+  INTERNAL_BRANCH
+}
+
+enum SellerType {
+  INDIVIDUAL
+  DEALER
+  BUSINESS
+  OTHER_AUTHORISED
+}
+
+enum SellerStatus {
+  ACTIVE
+  BLOCKED
+  ARCHIVED
+}
+
+enum AddressType {
+  RESIDENTIAL
+  BUSINESS
+  PICKUP
+  BILLING
+}
+
+enum VerificationProvider {
+  DIGILOCKER
+  APPROVED_KYC_PARTNER
+  SANDBOX_TEST_ADAPTER
+  OFFICIALLY_ACCEPTED_ALT_ID
+}
+
+enum VerificationStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  FAILED
+  EXPIRED
+  MANUAL_REVIEW_REQUIRED
+}
+
+enum ConditionGrade {
+  GRADE_A_MINT
+  GRADE_B_GOOD
+  GRADE_C_FAIR
+  GRADE_D_DAMAGED
+}
+
+enum ImeiRecordStatus {
+  ACTIVE_INVENTORY
+  DISPATCHED
+  VOIDED
+  HISTORICAL_REPURCHASE
+}
+
+enum DuplicateDisposition {
+  CLEAR
+  INTRA_PURCHASE_DUPLICATE
+  ACTIVE_DUPLICATE
+  HISTORICAL_VOIDED
+  LEGITIMATE_MULTI_RECORD
+}
+
+enum DeviceImageSlot {
+  FRONT_SCREEN
+  BACK_PANEL
+  SIDES_FRAME
+  IMEI_SCREEN
+  DAMAGE_CLOSEUP
+  ACCESSORIES_BOX
+}
+
+enum PurchaseStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  PENDING_APPROVAL
+  COMPLETED
+  REJECTED
+  CANCELLED
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CREDIT_ADJUSTMENT
+}
+
+enum SignerRole {
+  SELLER
+  EMPLOYEE
+  WITNESS
+  ADMIN
+}
+
+enum ChallanPurpose {
+  DEALER_PICKUP
+  INTER_STATE_INWARD_COURIER
+  BRANCH_TRANSFER
+  WAREHOUSE_INWARD
+  REPAIR_TRANSIT
+  RETURN_DISPATCH
+}
+
+enum ChallanStatus {
+  DRAFT
+  DISPATCHED
+  RECEIVED
+  CANCELLED
+}
+
+enum DocumentTemplateType {
+  PURCHASE_RECEIPT
+  DELIVERY_CHALLAN
+}
+
+enum FileCategory {
+  KYC_DOCUMENT
+  SELLER_PHOTO
+  DEVICE_IMAGE
+  SIGNATURE_PNG
+  PURCHASE_RECEIPT_PDF
+  DELIVERY_CHALLAN_PDF
+  COMPANY_LOGO
+  COMPANY_STAMP
+  LETTERHEAD_ASSET
+  BACKUP_ARCHIVE
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  ACTION_REQUIRED
+  CRITICAL
+}
+
+enum TermsVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+model User {
+  id               String     @id @default(cuid())
+  employeeCode     String     @unique
+  fullName         String
+  email            String     @unique
+  phone            String     @unique
+  passwordHash     String
+  branchName       String     @default("Head Office")
+  maxPurchaseLimit Decimal    @default(50000.00) @db.Decimal(14, 2)
+  status           UserStatus @default(PENDING_APPROVAL)
+  tokenVersion     Int        @default(1)
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?  @db.Timestamptz(3)
+  lastLoginAt      DateTime?  @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?  @db.Timestamptz(3)
+
+  userRoles               UserRole[]
+  assignedRolesByMe       UserRole[]              @relation("RoleAssignedBy")
+  sessions                UserSession[]
+  passwordResets          PasswordResetToken[]
+  createdSellers          Seller[]                @relation("SellerCreatedBy")
+  updatedSellers          Seller[]                @relation("SellerUpdatedBy")
+  createdPurchases        Purchase[]              @relation("PurchaseCreatedBy")
+  approvedPurchases       Purchase[]              @relation("PurchaseApprovedBy")
+  purchaseStatusChanges   PurchaseStatusHistory[]
+  verifiedSellers         SellerVerification[]    @relation("VerifiedByAdmin")
+  overrideImeiApprovals   DeviceImei[]            @relation("ImeiOverrideApprover")
+  generatedReceipts       PurchaseReceipt[]
+  reprintedReceipts       PurchaseReceipt[]       @relation("ReceiptReprintedBy")
+  confirmedAcceptances    TermsAcceptance[]       @relation("TermsEmployeeConfirmedBy")
+  createdChallans         DeliveryChallan[]       @relation("ChallanCreatedBy")
+  receivedChallans        DeliveryChallan[]       @relation("ChallanReceivedBy")
+  reprintedChallans       DeliveryChallan[]       @relation("ChallanReprintedBy")
+  uploadedFiles           FileMetadata[]
+  updatedSettings         CompanySetting[]
+  auditLogs               AuditLog[]
+  notifications           Notification[]
+
+  @@index([status, deletedAt])
+  @@index([branchName])
+  @@map("users")
+}
+
+model UserSession {
+  id                  String    @id @default(cuid())
+  userId              String
+  tokenFamilyId       String
+  refreshTokenHash    String    @unique
+  replacedBySessionId String?
+  revokedAt           DateTime? @db.Timestamptz(3)
+  revokedReason       String?
+  userAgent           String?
+  ipAddress           String?
+  expiresAt           DateTime  @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([tokenFamilyId])
+  @@map("user_sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model Role {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  name        String
+  description String?
+  isSystem    Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  module      String
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model UserRole {
+  id               String   @id @default(cuid())
+  userId           String
+  roleId           String
+  assignedByUserId String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  user       User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User? @relation("RoleAssignedBy", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model Party {
+  id            String    @id @default(cuid())
+  partyCode     String    @unique
+  partyType     PartyType
+  legalName     String
+  tradeName     String?
+  primaryPhone  String
+  email         String?
+  taxNumber     String?
+  isBlocked     Boolean   @default(false)
+  notes         String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt     DateTime? @db.Timestamptz(3)
+
+  sellers          Seller[]
+  purchases        Purchase[]
+  deliveryChallans DeliveryChallan[]
+
+  @@index([primaryPhone])
+  @@index([partyType, isBlocked])
+  @@map("parties")
+}
+
+model Seller {
+  id                  String         @id @default(cuid())
+  sellerCode          String         @unique
+  partyId             String?
+  sellerType          SellerType
+  classificationNotes String?
+  fullName            String
+  businessName        String?
+  primaryPhone        String         @unique
+  secondaryPhone      String?
+  email               String?
+  payoutMethod        PaymentMethod?
+  payoutAccountMasked String?
+  status              SellerStatus   @default(ACTIVE)
+  blockReason         String?
+  retentionUntil      DateTime?      @db.Timestamptz(3)
+  createdByUserId     String?
+  updatedByUserId     String?
+  createdAt           DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @db.Timestamptz(3)
+  deletedAt           DateTime?      @db.Timestamptz(3)
+
+  party                Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  createdBy            User?                 @relation("SellerCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy            User?                 @relation("SellerUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  addresses            SellerAddress[]
+  verifications        SellerVerification[]
+  verificationConsents VerificationConsent[]
+  purchases            Purchase[]
+  termsAcceptances     TermsAcceptance[]
+
+  @@index([fullName])
+  @@index([partyId])
+  @@index([status, deletedAt])
+  @@map("sellers")
+}
+
+model SellerAddress {
+  id          String      @id @default(cuid())
+  sellerId    String
+  addressType AddressType @default(RESIDENTIAL)
+  line1       String
+  line2       String?
+  city        String
+  state       String
+  postalCode  String?
+  country     String      @default("India")
+  isPrimary   Boolean     @default(false)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  deletedAt   DateTime?   @db.Timestamptz(3)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@index([sellerId, isPrimary])
+  @@map("seller_addresses")
+}
+
+model SellerVerification {
+  id                     String               @id @default(cuid())
+  verificationRef        String               @unique
+  sellerId               String
+  documentType           String
+  verificationProvider   VerificationProvider @default(SANDBOX_TEST_ADAPTER)
+  providerReferenceId    String?
+  maskedIdentifier       String
+  isSandboxVerification  Boolean              @default(false)
+  providerPayloadSummary String?
+  frontFileId            String?
+  backFileId             String?
+  selfieFileId           String?
+  status                 VerificationStatus   @default(NOT_STARTED)
+  rejectionReason        String?
+  verifiedByUserId       String?
+  initiatedAt            DateTime             @default(now()) @db.Timestamptz(3)
+  verifiedAt             DateTime?            @db.Timestamptz(3)
+  expiresAt              DateTime?            @db.Timestamptz(3)
+  retentionUntil         DateTime?            @db.Timestamptz(3)
+  createdAt              DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime             @updatedAt @db.Timestamptz(3)
+
+  seller     Seller                @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  verifiedBy User?                 @relation("VerifiedByAdmin", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+  frontFile  FileMetadata?         @relation("VerificationFrontFile", fields: [frontFileId], references: [id], onDelete: SetNull)
+  backFile   FileMetadata?         @relation("VerificationBackFile", fields: [backFileId], references: [id], onDelete: SetNull)
+  selfieFile FileMetadata?         @relation("VerificationSelfieFile", fields: [selfieFileId], references: [id], onDelete: SetNull)
+  consents   VerificationConsent[]
+
+  @@index([sellerId, status])
+  @@index([providerReferenceId])
+  @@map("seller_verifications")
+}
+
+model VerificationConsent {
+  id              String   @id @default(cuid())
+  consentRef      String   @unique
+  sellerId        String
+  verificationId  String?
+  purpose         String
+  consentText     String
+  consentAccepted Boolean  @default(true)
+  capturedIp      String?
+  capturedDevice  String?
+  consentedAt     DateTime @default(now()) @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  seller       Seller              @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  verification SellerVerification? @relation(fields: [verificationId], references: [id], onDelete: SetNull)
+
+  @@index([sellerId, consentedAt])
+  @@map("verification_consents")
+}
+
+model Brand {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  slug      String    @unique
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  models  DeviceModel[]
+  devices Device[]
+
+  @@index([isActive, deletedAt])
+  @@map("brands")
+}
+
+model DeviceModel {
+  id              String    @id @default(cuid())
+  brandId         String
+  name            String
+  modelNumber     String?
+  storageSpec     String
+  ramSpec         String?
+  supportsDualSim Boolean   @default(true)
+  referencePriceA Decimal?  @db.Decimal(14, 2)
+  referencePriceB Decimal?  @db.Decimal(14, 2)
+  referencePriceC Decimal?  @db.Decimal(14, 2)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime? @db.Timestamptz(3)
+
+  brand   Brand    @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  devices Device[]
+
+  @@unique([brandId, name, storageSpec])
+  @@index([brandId, isActive])
+  @@map("device_models")
+}
+
+model Device {
+  id                  String         @id @default(cuid())
+  deviceCode          String         @unique
+  brandId             String
+  modelId             String
+  color               String?
+  serialNumber        String?
+  conditionGrade      ConditionGrade
+  functionalChecks    String
+  accessoriesIncluded String?
+  notes               String?
+  createdAt           DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @db.Timestamptz(3)
+  deletedAt           DateTime?      @db.Timestamptz(3)
+
+  brand         Brand          @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  model         DeviceModel    @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  imeis         DeviceImei[]
+  images        DeviceImage[]
+  purchaseItems PurchaseItem[]
+  challanItems  ChallanItem[]
+
+  @@index([brandId, modelId])
+  @@index([serialNumber])
+  @@index([deletedAt])
+  @@map("devices")
+}
+
+model DeviceImei {
+  id                   String               @id @default(cuid())
+  deviceId             String
+  slotIndex            Int                  @default(1)
+  imeiNumber           String
+  isValidLuhn          Boolean              @default(true)
+  isPrimary            Boolean              @default(false)
+  recordStatus         ImeiRecordStatus     @default(ACTIVE_INVENTORY)
+  duplicateDisposition DuplicateDisposition @default(CLEAR)
+  overrideReason       String?
+  overrideApprovedById String?
+  createdAt            DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @db.Timestamptz(3)
+
+  device             Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  overrideApprovedBy User?  @relation("ImeiOverrideApprover", fields: [overrideApprovedById], references: [id], onDelete: SetNull)
+
+  @@unique([deviceId, slotIndex])
+  @@index([imeiNumber, recordStatus])
+  @@index([imeiNumber])
+  @@map("device_imeis")
+}
+
+model DeviceImage {
+  id        String          @id @default(cuid())
+  deviceId  String
+  fileId    String
+  slot      DeviceImageSlot
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
+
+  device Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  file   FileMetadata @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([deviceId, slot])
+  @@map("device_images")
+}
+
+model Purchase {
+  id                     String         @id @default(cuid())
+  transactionNumber      String         @unique
+  idempotencyKey         String?        @unique
+  sellerId               String
+  partyId                String?
+  createdByUserId        String
+  approvedByUserId       String?
+  correctionOfPurchaseId String?
+  branchName             String         @default("Head Office")
+  status                 PurchaseStatus @default(DRAFT)
+  currencyCode           String         @default("INR")
+  subtotalAmount         Decimal        @default(0.00) @db.Decimal(14, 2)
+  adjustmentAmount       Decimal        @default(0.00) @db.Decimal(14, 2)
+  adjustmentReason       String?
+  taxAmount              Decimal        @default(0.00) @db.Decimal(14, 2)
+  totalAmount            Decimal        @default(0.00) @db.Decimal(14, 2)
+  paymentMethod          PaymentMethod  @default(CASH)
+  paymentReference       String?
+  declarationConfirmed   Boolean        @default(false)
+  remarks                String?
+  purchasedAt            DateTime       @default(now()) @db.Timestamptz(3)
+  approvedAt             DateTime?      @db.Timestamptz(3)
+  voidedAt               DateTime?      @db.Timestamptz(3)
+  voidReason             String?
+  createdAt              DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @db.Timestamptz(3)
+
+  seller               Seller                  @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  party                Party?                  @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  createdBy            User                    @relation("PurchaseCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  approvedBy           User?                   @relation("PurchaseApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  correctionOfPurchase Purchase?               @relation("PurchaseCorrection", fields: [correctionOfPurchaseId], references: [id], onDelete: SetNull)
+  correctedReissues    Purchase[]              @relation("PurchaseCorrection")
+  items                PurchaseItem[]
+  statusHistory        PurchaseStatusHistory[]
+  termsAcceptance      TermsAcceptance?
+  signatures           DigitalSignature[]
+  receipts             PurchaseReceipt[]
+  challans             DeliveryChallan[]
+
+  @@index([status, purchasedAt])
+  @@index([sellerId, purchasedAt])
+  @@index([partyId, status])
+  @@index([createdByUserId, purchasedAt])
+  @@index([correctionOfPurchaseId])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id              String   @id @default(cuid())
+  purchaseId      String
+  deviceId        String
+  agreedUnitPrice Decimal  @db.Decimal(14, 2)
+  itemRemarks     String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  device   Device   @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  @@unique([purchaseId, deviceId])
+  @@index([deviceId])
+  @@map("purchase_items")
+}
+
+model PurchaseStatusHistory {
+  id              String          @id @default(cuid())
+  purchaseId      String
+  fromStatus      PurchaseStatus?
+  toStatus        PurchaseStatus
+  changedByUserId String
+  reason          String?
+  metadataJson    String?
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
+  purchase  Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  changedBy User     @relation(fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseId, createdAt])
+  @@map("purchase_status_history")
+}
+
+model TermsVersion {
+  id                      String             @id @default(cuid())
+  versionCode             String             @unique
+  title                   String
+  content                 String
+  contentHash             String
+  status                  TermsVersionStatus @default(PUBLISHED)
+  requiresSellerSignature Boolean            @default(false)
+  isActive                Boolean            @default(false)
+  createdByUserId         String?
+  updatedByUserId         String?
+  publishedAt             DateTime?          @db.Timestamptz(3)
+  createdAt               DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @db.Timestamptz(3)
+
+  acceptances TermsAcceptance[]
+
+  @@index([isActive, status])
+  @@map("terms_versions")
+}
+
+model TermsAcceptance {
+  id                         String    @id @default(cuid())
+  purchaseId                 String    @unique
+  sellerId                   String
+  termsVersionId             String
+  acceptedByName             String
+  sellerReviewedCompleteText Boolean   @default(true)
+  acceptanceMode             String    @default("SELLER_ATTESTED_WITH_WITNESS")
+  employeeConfirmedByUserId  String?
+  employeeConfirmedAt        DateTime? @db.Timestamptz(3)
+  employeeConfirmationNote   String?
+  signatureId                String?   @unique
+  snapshotContent            String?
+  snapshotHash               String
+  ipAddress                  String?
+  deviceInfo                 String?
+  acceptedAt                 DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt                  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime  @updatedAt @db.Timestamptz(3)
+
+  purchase            Purchase          @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  seller              Seller            @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  termsVersion        TermsVersion      @relation(fields: [termsVersionId], references: [id], onDelete: Restrict)
+  employeeConfirmedBy User?             @relation("TermsEmployeeConfirmedBy", fields: [employeeConfirmedByUserId], references: [id], onDelete: SetNull)
+  signature           DigitalSignature? @relation(fields: [signatureId], references: [id], onDelete: SetNull)
+
+  @@index([termsVersionId])
+  @@index([sellerId])
+  @@map("terms_acceptances")
+}
+
+model DigitalSignature {
+  id           String     @id @default(cuid())
+  signatureRef String     @unique
+  purchaseId   String
+  signerRole   SignerRole
+  signerName   String
+  fileId       String
+  signedAt     DateTime   @default(now()) @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+
+  purchase        Purchase         @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  file            FileMetadata     @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  termsAcceptance TermsAcceptance?
+
+  @@index([purchaseId, signerRole])
+  @@map("digital_signatures")
+}
+
+model PurchaseReceipt {
+  id                    String    @id @default(cuid())
+  receiptNumber         String    @unique
+  verificationCode      String    @unique
+  purchaseId            String
+  fileId                String
+  templateId            String?
+  generatedByUserId     String
+  version               Int       @default(1)
+  pdfSha256Checksum     String
+  issueType             String    @default("ORIGINAL")
+  status                String    @default("ISSUED")
+  reissueOfReceiptId    String?
+  reprintCount          Int       @default(0)
+  lastReprintedAt       DateTime? @db.Timestamptz(3)
+  lastReprintedByUserId String?
+  voidReason            String?
+  voidedAt              DateTime? @db.Timestamptz(3)
+  generatedAt           DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  purchase         Purchase          @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  file             FileMetadata      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  template         DocumentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  generatedBy      User              @relation(fields: [generatedByUserId], references: [id], onDelete: Restrict)
+  lastReprintedBy  User?             @relation("ReceiptReprintedBy", fields: [lastReprintedByUserId], references: [id], onDelete: SetNull)
+  reissueOfReceipt PurchaseReceipt?  @relation("ReceiptReissue", fields: [reissueOfReceiptId], references: [id], onDelete: SetNull)
+  reissuedReceipts PurchaseReceipt[] @relation("ReceiptReissue")
+
+  @@index([purchaseId])
+  @@index([status, generatedAt])
+  @@map("purchase_receipts")
+}
+
+model DeliveryChallan {
+  id                      String         @id @default(cuid())
+  challanNumber           String         @unique
+  verificationCode        String?        @unique
+  purpose                 ChallanPurpose
+  documentType            String         @default("INTER_STATE_INWARD_COURIER")
+  status                  ChallanStatus  @default(DRAFT)
+  challanDate             DateTime       @default(now()) @db.Timestamptz(3)
+  purchaseId              String?
+  purchaseReference       String?
+  shipmentReference       String?
+  partyId                 String?
+  dispatchingPartyName    String         @default("")
+  fromLocation            String
+  receivingPartyName      String         @default("MAS Q TRADING")
+  toLocation              String
+  destinationConfirmed    Boolean        @default(false)
+  transportMode           String         @default("COURIER")
+  courierName             String?
+  trackingReference       String?
+  handlerName             String
+  handlerPhone            String?
+  vehicleNumber           String?
+  authorisedSignatoryName String?
+  signatureMode           String         @default("VISUAL_SPECIMEN_IMAGE")
+  customFieldsJson        String?
+  remarks                 String?
+  fileId                  String?
+  pdfSha256Checksum       String?
+  templateId              String?
+  createdByUserId         String
+  receivedByUserId        String?
+  reprintCount            Int            @default(0)
+  lastReprintedAt         DateTime?      @db.Timestamptz(3)
+  lastReprintedByUserId   String?
+  dispatchedAt            DateTime?      @db.Timestamptz(3)
+  receivedAt              DateTime?      @db.Timestamptz(3)
+  createdAt               DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime       @updatedAt @db.Timestamptz(3)
+  deletedAt               DateTime?      @db.Timestamptz(3)
+
+  purchase        Purchase?         @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  party           Party?            @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  file            FileMetadata?     @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  template        DocumentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  createdBy       User              @relation("ChallanCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  receivedBy      User?             @relation("ChallanReceivedBy", fields: [receivedByUserId], references: [id], onDelete: SetNull)
+  lastReprintedBy User?             @relation("ChallanReprintedBy", fields: [lastReprintedByUserId], references: [id], onDelete: SetNull)
+  items           ChallanItem[]
+
+  @@index([status, dispatchedAt])
+  @@index([purchaseId])
+  @@index([documentType, status])
+  @@index([partyId])
+  @@index([deletedAt])
+  @@map("delivery_challans")
+}
+
+model ChallanItem {
+  id            String   @id @default(cuid())
+  challanId     String
+  deviceId      String
+  quantity      Int      @default(1)
+  declaredValue Decimal? @db.Decimal(14, 2)
+  notes         String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  challan DeliveryChallan @relation(fields: [challanId], references: [id], onDelete: Cascade)
+  device  Device          @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  @@unique([challanId, deviceId])
+  @@index([deviceId])
+  @@map("challan_items")
+}
+
+model DocumentTemplate {
+  id                       String               @id @default(cuid())
+  templateCode             String               @unique
+  name                     String
+  templateType             DocumentTemplateType
+  challanDocType           String               @default("INTER_STATE_INWARD_COURIER")
+  numberingFormat          String               @default("MQT-DC-{YYYY}{MM}{DD}-{SEQ}")
+  companyName              String
+  tagline                  String?
+  addressLine              String
+  taxNumber                String?
+  contactPhone             String?
+  contactEmail             String?
+  authorisedSignatoryName  String?
+  authorisedSignatoryTitle String?
+  signatureMode            String               @default("VISUAL_SPECIMEN_IMAGE")
+  footerText               String?
+  complianceNotice         String?
+  fieldConfigJson          String?
+  logoFileId               String?
+  stampFileId              String?
+  letterheadFileId         String?
+  signatureFileId          String?
+  isDefault                Boolean              @default(false)
+  createdAt                DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime             @updatedAt @db.Timestamptz(3)
+  deletedAt                DateTime?            @db.Timestamptz(3)
+
+  logoFile       FileMetadata?     @relation("TemplateLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  stampFile      FileMetadata?     @relation("TemplateStamp", fields: [stampFileId], references: [id], onDelete: SetNull)
+  letterheadFile FileMetadata?     @relation("TemplateLetterhead", fields: [letterheadFileId], references: [id], onDelete: SetNull)
+  signatureFile  FileMetadata?     @relation("TemplateSignature", fields: [signatureFileId], references: [id], onDelete: SetNull)
+  receipts       PurchaseReceipt[]
+  challans       DeliveryChallan[]
+
+  @@index([templateType, isDefault])
+  @@map("document_templates")
+}
+
+model CompanySetting {
+  id               String   @id @default(cuid())
+  settingKey       String   @unique
+  category         String
+  settingValueJson String
+  description      String?
+  updatedByUserId  String?
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  updatedBy User? @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([category])
+  @@map("company_settings")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  actorRole   String?
+  action      String
+  entityType  String
+  entityId    String
+  beforeJson  String?
+  afterJson   String?
+  reason      String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id              String               @id @default(cuid())
+  recipientUserId String
+  type            String
+  severity        NotificationSeverity @default(INFO)
+  title           String
+  message         String
+  entityType      String?
+  entityId        String?
+  isRead          Boolean              @default(false)
+  readAt          DateTime?            @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
+
+  recipient User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model FileMetadata {
+  id               String       @id @default(cuid())
+  referenceNumber  String       @unique
+  category         FileCategory
+  storageDriver    String       @default("local")
+  storageKey       String       @unique
+  originalName     String
+  mimeType         String
+  sizeBytes        Int
+  sha256Checksum   String
+  uploadedByUserId String?
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?    @db.Timestamptz(3)
+
+  uploadedBy          User?                @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  verificationFronts  SellerVerification[] @relation("VerificationFrontFile")
+  verificationBacks   SellerVerification[] @relation("VerificationBackFile")
+  verificationSelfies SellerVerification[] @relation("VerificationSelfieFile")
+  deviceImages        DeviceImage[]
+  signatures          DigitalSignature[]
+  receipts            PurchaseReceipt[]
+  challans            DeliveryChallan[]
+  templateLogos       DocumentTemplate[]   @relation("TemplateLogo")
+  templateStamps      DocumentTemplate[]   @relation("TemplateStamp")
+  templateLetterheads DocumentTemplate[]   @relation("TemplateLetterhead")
+  templateSignatures  DocumentTemplate[]   @relation("TemplateSignature")
+
+  @@index([category, deletedAt])
+  @@index([sha256Checksum])
+  @@map("file_metadata")
+}
